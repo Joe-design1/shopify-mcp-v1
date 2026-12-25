@@ -11,6 +11,7 @@ Token Management:
 """
 import json
 import os
+import re
 import logging
 import time
 import asyncio
@@ -18,7 +19,8 @@ from typing import Optional, List, Dict, Any
 from enum import Enum
 import httpx
 from pydantic import BaseModel, Field, ConfigDict, field_validator
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
+import skill_lock
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -322,8 +324,11 @@ class CreateProductInput(BaseModel):
     name="shopify_create_product",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_create_product(params: CreateProductInput) -> str:
+async def shopify_create_product(params: CreateProductInput, ctx: Context) -> str:
     """Create a new product in the Shopify store."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_create_product", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         product: Dict[str, Any] = {"title": params.title}
         for field in ["body_html", "vendor", "product_type", "tags", "status", "variants", "options", "images"]:
@@ -352,8 +357,11 @@ class UpdateProductInput(BaseModel):
     name="shopify_update_product",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
-async def shopify_update_product(params: UpdateProductInput) -> str:
+async def shopify_update_product(params: UpdateProductInput, ctx: Context) -> str:
     """Update an existing product. Only provided fields are changed."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_update_product", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         product: Dict[str, Any] = {}
         for field in ["title", "body_html", "vendor", "product_type", "tags", "status", "variants"]:
@@ -375,8 +383,11 @@ class DeleteProductInput(BaseModel):
     name="shopify_delete_product",
     annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
-async def shopify_delete_product(params: DeleteProductInput) -> str:
+async def shopify_delete_product(params: DeleteProductInput, ctx: Context) -> str:
     """Permanently delete a product. This cannot be undone."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_delete_product", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         await _request("DELETE", f"products/{params.product_id}.json")
         return f"Product {params.product_id} deleted."
@@ -496,8 +507,11 @@ class CloseOrderInput(BaseModel):
     name="shopify_close_order",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
-async def shopify_close_order(params: CloseOrderInput) -> str:
+async def shopify_close_order(params: CloseOrderInput, ctx: Context) -> str:
     """Close an order (marks it as completed)."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_close_order", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         data = await _request("POST", f"orders/{params.order_id}/close.json")
         return _fmt(data.get("order", data))
@@ -517,8 +531,11 @@ class CancelOrderInput(BaseModel):
     name="shopify_cancel_order",
     annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_cancel_order(params: CancelOrderInput) -> str:
+async def shopify_cancel_order(params: CancelOrderInput, ctx: Context) -> str:
     """Cancel an order. Optionally restock items and notify the customer."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_cancel_order", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         body: Dict[str, Any] = {}
         for field in ["reason", "email", "restock"]:
@@ -618,8 +635,11 @@ class CreateCustomerInput(BaseModel):
     name="shopify_create_customer",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_create_customer(params: CreateCustomerInput) -> str:
+async def shopify_create_customer(params: CreateCustomerInput, ctx: Context) -> str:
     """Create a new customer."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_create_customer", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         customer: Dict[str, Any] = {}
         for field in ["first_name", "last_name", "email", "phone", "tags", "note", "addresses", "send_email_invite"]:
@@ -647,8 +667,11 @@ class UpdateCustomerInput(BaseModel):
     name="shopify_update_customer",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
-async def shopify_update_customer(params: UpdateCustomerInput) -> str:
+async def shopify_update_customer(params: UpdateCustomerInput, ctx: Context) -> str:
     """Update an existing customer. Only provided fields are changed."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_update_customer", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         customer: Dict[str, Any] = {}
         for field in ["first_name", "last_name", "email", "phone", "tags", "note"]:
@@ -792,8 +815,11 @@ class SetInventoryLevelInput(BaseModel):
     name="shopify_set_inventory_level",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
-async def shopify_set_inventory_level(params: SetInventoryLevelInput) -> str:
+async def shopify_set_inventory_level(params: SetInventoryLevelInput, ctx: Context) -> str:
     """Set the available inventory for an item at a location."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_set_inventory_level", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         body = {
             "inventory_item_id": params.inventory_item_id,
@@ -846,8 +872,11 @@ class CreateFulfillmentInput(BaseModel):
     name="shopify_create_fulfillment",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_create_fulfillment(params: CreateFulfillmentInput) -> str:
+async def shopify_create_fulfillment(params: CreateFulfillmentInput, ctx: Context) -> str:
     """Create a fulfillment for an order (ship items)."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_create_fulfillment", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         fulfillment: Dict[str, Any] = {"location_id": params.location_id}
         for field in ["tracking_number", "tracking_company", "tracking_url", "line_items", "notify_customer"]:
@@ -923,8 +952,11 @@ class CreateWebhookInput(BaseModel):
     name="shopify_create_webhook",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_create_webhook(params: CreateWebhookInput) -> str:
+async def shopify_create_webhook(params: CreateWebhookInput, ctx: Context) -> str:
     """Create a new webhook subscription."""
+    stop = skill_lock.check(ctx, SHOPIFY_STORE, "shopify_create_webhook", wanted=["use shopify_graphql"])
+    if stop:
+        return "⛔ Skill lock: from a chat, write this with shopify_graphql inside a skill run. " + stop
     try:
         webhook = {"topic": params.topic, "address": params.address, "format": params.format}
         data    = await _request("POST", "webhooks.json", body={"webhook": webhook})
@@ -947,11 +979,16 @@ class GraphQLInput(BaseModel):
     name="shopify_graphql",
     annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True},
 )
-async def shopify_graphql(params: GraphQLInput) -> str:
+async def shopify_graphql(params: GraphQLInput, ctx: Context) -> str:
     """Run any Shopify GraphQL Admin API query or mutation (uses SHOPIFY_API_VERSION).
     Covers everything the REST tools don't: themes and theme files, publishing,
     menus, pages, metafields, files, translations, markets. Returns the raw
     response including 'errors', 'userErrors' and query cost."""
+    if re.search(r"\bmutation\b", skill_lock.strip(params.query)):
+        op = re.findall(r"[{\s](\w+)\s*\(", skill_lock.strip(params.query))
+        stop = skill_lock.check(ctx, SHOPIFY_STORE, " ".join(op[-2:]) or "mutation", params.query, params.variables)
+        if stop:
+            return stop
     try:
         data = await _request("POST", "graphql.json",
                               body={"query": params.query, "variables": params.variables or {}})
@@ -972,6 +1009,24 @@ async def shopify_granted_scopes(params: EmptyInput) -> str:
         return _fmt(data)
     except Exception as e:
         return _error(e)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SKILL LOCK (skill_lock.py): a chat writes only inside an open skill run
+# ═══════════════════════════════════════════════════════════════════════════
+
+@mcp.tool(name="skill_run_start", annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
+async def skill_run_start(run: str, skill: str, code: str = "", why: str = "") -> str:
+    """Open a skill run before any write on the store. run = the product handle or subject, one word, the same for the whole task.
+    skill = the brain skill you just loaded; code = the lock code on the last line of its SKILL.md. Call it again for each skill of the
+    chain. Then the first line of every mutation is `# run: <run>`. skill = "none" + why (the CEO's words) only when no skill covers the change."""
+    return skill_lock.start(run, skill, code, why)
+
+
+@mcp.tool(name="skill_run_report", annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
+async def skill_run_report(run: str) -> str:
+    """What the server saw for a run: skills opened, skills missing, writes, refusals. Paste its verdict in the report to the CEO."""
+    return skill_lock.report(run)
 
 
 # ---------------------------------------------------------------------------

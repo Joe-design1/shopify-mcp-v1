@@ -273,3 +273,6 @@ Shopify only shows it once. Go to Shopify Admin → Settings → Apps → your a
 ## License
 
 MIT
+
+## Skill lock
+On the stores listed in `skill_lock.json › scopes`, a chat can write only inside an open skill run (`skill_run_start`, `skill_run_report`, see `skill_lock.py`). Reads, programs and the other stores are unchanged. Off: env `SKILL_LOCK=off`. Test: `python3 test_skill_lock.py offer=<code> pricing=<code> copywriting=<code>`.

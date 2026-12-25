@@ -1,0 +1,143 @@
+"""Skill lock for CHATS (CEO 25/12/2026: « Claude bypass nos skills »). One file, copied as is in shopify-mcp-v1 and reamaze-mcp.
+
+A chat (claude.ai / Claude Code) may WRITE only inside an open skill run. A run is opened with the code printed at the end of the
+skill's SKILL.md, so the skill was really opened. Reads are never blocked. Never blocked: our own programs (header
+x-wancom-client, Ozzy) and any client that is not Claude. Data: skill_lock.json (codes are stored hashed, this repo is public).
+Off switch without a deploy: env SKILL_LOCK=off (observe = nothing refused, everything counted).
+Any error in this file lets the call pass: the lock must never take a store down.
+"""
+import hashlib, json, logging, os, re, time
+
+log = logging.getLogger("skill_lock")
+try:
+    DATA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "skill_lock.json"), encoding="utf-8"))
+except Exception as e:  # noqa: BLE001
+    log.error("skill_lock.json unreadable, lock off: %s", e); DATA = {}
+MODE = os.environ.get("SKILL_LOCK", "enforce").lower()
+TTL = 8 * 3600
+RUNS: dict = {}  # run name -> {skills: [...], writes: [...], refused: [...], at}
+
+
+def client(ctx=None) -> dict:
+    c = {}
+    try:
+        req = getattr(ctx.request_context, "request", None)
+        if req is not None:
+            c = {"wancom": req.headers.get("x-wancom-client", ""), "ua": req.headers.get("user-agent", "")}
+        p = ctx.session.client_params
+        c["name"] = p.clientInfo.name if p else ""
+    except Exception:  # noqa: BLE001
+        pass
+    return c
+
+
+def is_chat(c: dict) -> bool:
+    if c.get("wancom"): return False
+    return bool(re.search(r"claude|anthropic", f"{c.get('name','')} {c.get('ua','')}", re.I))
+
+
+def _code(skill: str, code: str) -> bool:
+    want = DATA.get("codes", {}).get(skill)
+    return bool(want) and hashlib.sha256(f"{skill}:{(code or '').strip().lower()}".encode()).hexdigest()[:16] == want
+
+
+def _run(name: str) -> dict:
+    now = time.time()
+    for k in [k for k, r in RUNS.items() if now - r["at"] > TTL]: del RUNS[k]
+    r = RUNS.setdefault(name, {"skills": [], "writes": [], "refused": [], "at": now})
+    r["at"] = now
+    return r
+
+
+HOW = ("Open the skill with the Skill tool, read it to the end (its last line gives the lock code), then call skill_run_start "
+       "{run, skill, code} and put `# run: <run>` as the first line of each mutation. No skill_run_start in your tool list: put "
+       "`# run: <run> skill: <skill> code: <code>` there instead. An old copy of the skill has no code: git pull the brain and read "
+       "plugins/<skill>/skills/<skill>/SKILL.md. Never write around this lock with another tool.")
+
+
+def start(run: str, skill: str, code: str, why: str = "") -> str:
+    run, skill = (run or "").strip().lower(), (skill or "").split(":")[-1].strip()
+    if not run or not skill: return "⛔ run (the product or subject, one word) and skill are required. " + HOW
+    if skill == "none":
+        if len((why or "").strip()) < 15: return "⛔ skill none needs why = the CEO's own words for a change that no skill covers."
+        _run(run)["skills"].append({"skill": "none", "at": time.time(), "why": why.strip()[:200]})
+        return f"⚠️ Run « {run} » open WITHOUT a skill. Texts, page, prices, images and going live stay refused. It will be shown as « hors skill » in the report."
+    if skill not in DATA.get("codes", {}): return f"⛔ « {skill} » is not one of our skills. " + HOW
+    if not _code(skill, code): return f"⛔ Wrong lock code for « {skill} »: the skill was not read to its end. " + HOW
+    r = _run(run); r["skills"].append({"skill": skill, "at": time.time()})
+    needs = DATA.get("needs", {}).get(skill, [])
+    done = {s["skill"] for s in r["skills"]}
+    todo = [s for s in needs if s not in done]
+    return f"✅ Run « {run} » · skill « {skill} » open. " + (f"This skill must also run, each with its own code: {', '.join(todo)}." if todo else "")
+
+
+def report(run: str) -> str:
+    r = RUNS.get((run or "").strip().lower())
+    if not r: return "No such run in the last 8 h (or the server restarted)."
+    done = [s["skill"] for s in r["skills"]]
+    missing = sorted({n for s in done for n in DATA.get("needs", {}).get(s, []) if n not in done})
+    ok = not missing and "none" not in done
+    return json.dumps({"verdict": "✅ every needed skill was opened" if ok else "⛔ incomplete", "missing_skills": missing, "skills": done,
+                       "out_of_skill": [s["why"] for s in r["skills"] if s["skill"] == "none"], "writes": r["writes"], "refused": r["refused"],
+                       "note": "Proves that each skill was opened before the writes, not that the result is good."}, ensure_ascii=False, indent=1)
+
+
+def strip(q: str) -> str:
+    """The query without comments and strings: only the real operations are left."""
+    q = re.sub(r'"""[\s\S]*?"""', '""', q or ""); q = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', q)
+    return re.sub(r"#[^\n]*", "", q)
+
+
+def parts(query: str, variables=None) -> list:
+    """Which parts of a product a mutation writes (same split as Ozzy src/skillGate.js partsOf)."""
+    q, allt = strip(query), f"{re.sub(r'(?m)^\s*#.*$', '', query or '')}\n{json.dumps(variables or {}, ensure_ascii=False)}"
+    key = lambda k: re.search(rf"[\"']?\b{k}\b[\"']?\s*:", allt)  # noqa: E731
+    out = []
+    product = re.search(r"\bproduct(Set|Create|Update|VariantsBulk\w+|Duplicate)\s*\(", q)
+    if (product and any(key(k) for k in ("title", "descriptionHtml", "seo", "newTitle"))) or (re.search("metafieldsSet", q) and re.search(r"[\"'](usp_\d|bullet_\d)[\"']", allt)) or "translationsRegister" in q: out.append("text")
+    if (product and key("templateSuffix")) or re.search(r"[\"']pdp(_\w+)?[\"']", allt): out.append("page")
+    if (product and (key("price") or key("compareAtPrice"))) or "priceListFixedPrices" in q: out.append("price")
+    if re.search("productCreateMedia|productReorderMedia", q): out.append("image")
+    if "publishablePublish" in q or (product and re.search(r"status[\"']?\s*:\s*[\"']?ACTIVE", allt, re.I)): out.append("live")
+    return out
+
+
+def check(ctx, scope: str, what: str, query: str = "", variables=None, run: str = "", owners=None, wanted=None) -> str:
+    """'' = the write may go. scope = store handle or Reamaze brand · what = short text for the report · wanted = skills one of which must be open."""
+    try:
+        if MODE == "off" or not DATA or scope not in DATA.get("scopes", []): return ""
+        c = client(ctx)
+        chat = is_chat(c)
+        log.info("skill_lock write scope=%s chat=%s client=%s ua=%s wancom=%s", scope, chat, c.get("name"), (c.get("ua") or "")[:60], c.get("wancom"))
+        if not chat: return ""
+        m = re.search(r"#\s*run:\s*([^\s#]+)(?:.*?\bskill:\s*([\w:-]+))?(?:.*?\bcode:\s*(\w+))?", (query or "").split("\n")[0], re.I)
+        if m: run = m[1]
+        run = (run or "").strip().lower()
+        opened = ""
+        if m and m[2] and not any(s["skill"] == m[2].split(":")[-1] for s in RUNS.get(run, {}).get("skills", [])[-1:]):
+            opened = start(run, m[2], m[3] or "")
+            if opened.startswith("⛔"): return _no(run, what, opened)
+        r = RUNS.get(run)
+        if not r or not r["skills"]: return _no(run, what, "⛔ Skill lock: this write is outside any skill run. " + HOW)
+        r["at"] = time.time()
+        have = [s["skill"] for s in r["skills"]]
+        if wanted and not set(wanted) & set(have): return _no(run, what, f"⛔ Skill lock: this action needs one of: {', '.join(wanted)}. " + HOW)
+        if owners is None: owners = DATA.get("owners", {})
+        ps = parts(query, variables) if query else []
+        if query and re.search("bulkOperationRunMutation", strip(query)) and re.search("product|metafields|priceList", json.dumps(variables or {}) + query, re.I) and "none" in have[-1:]:
+            return _no(run, what, "⛔ Skill lock: no bulk write outside a skill.")
+        for p in ps:
+            if owners.get(p) and owners[p] not in have:
+                return _no(run, what, f"⛔ Skill lock: this call writes « {p} », which belongs to the skill « {owners[p]} », not opened in run « {run} » (opened: {', '.join(have)}). " + HOW)
+        r["writes"] = (r["writes"] + [{"what": what[:80], "parts": ps, "skill": have[-1]}])[-60:]
+        return ""
+    except Exception as e:  # noqa: BLE001
+        log.error("skill_lock error, call allowed: %s", e)
+        return ""
+
+
+def _no(run: str, what: str, msg: str) -> str:
+    r = _run(run or "?")
+    r["refused"] = (r["refused"] + [{"what": what[:80], "why": msg[:160]}])[-60:]
+    log.info("skill_lock refused run=%s what=%s", run, what[:80])
+    return "" if MODE == "observe" else msg

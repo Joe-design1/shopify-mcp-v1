@@ -1,0 +1,184 @@
+{
+ "scopes": [
+  "i3nui5-hu",
+  "ellisandhart-support"
+ ],
+ "owners": {
+  "text": "copywriting",
+  "page": "product-page-builder",
+  "price": "pricing",
+  "image": "image-studio",
+  "live": "page-review"
+ },
+ "needs": {
+  "product-import": [
+   "product-angle",
+   "copywriting",
+   "image-studio",
+   "pricing",
+   "product-page-builder",
+   "product-page",
+   "page-review",
+   "offer",
+   "offer-product-study",
+   "offer-buyer-mind",
+   "offer-market-scan",
+   "offer-gifts",
+   "offer-ideation",
+   "offer-judge"
+  ],
+  "product-page-builder": [
+   "product-angle",
+   "copywriting",
+   "image-studio",
+   "product-page",
+   "page-review"
+  ],
+  "offer": [
+   "offer-product-study",
+   "offer-buyer-mind",
+   "offer-market-scan",
+   "offer-gifts",
+   "offer-ideation",
+   "pricing",
+   "offer-judge"
+  ],
+  "product-page": [
+   "product-angle",
+   "page-review"
+  ],
+  "store-qa": [
+   "brand-audit"
+  ],
+  "store-build": [
+   "store-profile",
+   "brand-analysis",
+   "store-design-system",
+   "store-foundations",
+   "store-trust-pages",
+   "copywriting",
+   "store-catalog",
+   "home-page",
+   "product-page",
+   "product-import",
+   "store-qa",
+   "gmc-store-audit"
+  ],
+  "market-launch": [
+   "pricing",
+   "store-trust-pages",
+   "gmc-store-audit"
+  ],
+  "product-optimize": [
+   "pricing"
+  ],
+  "sync-product-card-product-page": [
+   "pricing",
+   "page-review"
+  ],
+  "upsell-builder": [
+   "offer",
+   "copywriting",
+   "store-design-system"
+  ],
+  "popup-builder": [
+   "product-angle",
+   "offer",
+   "copywriting",
+   "store-design-system"
+  ],
+  "email-marketing": [
+   "email-setup-audit"
+  ]
+ },
+ "customer_skills": [
+  "sav-daily",
+  "orders-daily",
+  "blocked-cases",
+  "customer-psychology",
+  "refund-status"
+ ],
+ "codes": {
+  "ads-funnel-report": "e58246b9a1a8ddd2",
+  "anti-dispute-clone": "5431183ee98bcdcc",
+  "blocked-cases": "49bb170afbe1edf2",
+  "brain-end": "ef631ddaf2f0ca5a",
+  "brain-start": "aa7a128ee0489d2a",
+  "brand-analysis": "f646283767d635d0",
+  "brand-audit": "2f2e5b28891fd0d2",
+  "cart-drawer": "b0040506860f9b77",
+  "cogs-audit": "523bbfd30ee8f3ce",
+  "communify": "bea966d9e3d39d2d",
+  "competitor-discovery": "8ceb17ae7e8f8412",
+  "copywriting": "bba74cb0e0f2f469",
+  "customer-psychology": "a4d2eedc7638548c",
+  "customer-test": "c704fdc8c7227d2f",
+  "email-campaigns": "d90e976b7e013136",
+  "email-flows": "bd243277f50c15ea",
+  "email-marketing": "0a3c1aa05e2fb122",
+  "email-report": "8cd188640e3cf857",
+  "email-setup-audit": "c260d58c96074bf2",
+  "fill-cogs-new-products": "c0b3907b3d6f42d9",
+  "fill-cogs-tracker": "ffe3cf9ddb07ce72",
+  "fill-competitor-overview": "5d04fb1aafde7176",
+  "fill-finance-team": "1e9001c18d45eea5",
+  "fill-listing-prices": "45cc27b768fe5c11",
+  "fill-product-optimization": "56b77b68a19c18d8",
+  "fill-team-salary": "b3de8ae15588ea3d",
+  "gmc-store-audit": "7960aa57303945a5",
+  "home-page": "bdf7217ffb84bfec",
+  "home-refresh": "35329fa56efcc6ee",
+  "image-studio": "ba9ae943fc2867c1",
+  "klaviyo-anti-dispute-audit": "c686360f627e343b",
+  "klaviyo-anti-dispute-build": "0c920bba64cb52ec",
+  "market-launch": "adebaafc41b0af35",
+  "offer": "bacb9ff60159e6d8",
+  "offer-buyer-mind": "0951e803c9f35859",
+  "offer-gifts": "0a297a7b9b352e84",
+  "offer-ideation": "83e1795c13a5f4a0",
+  "offer-judge": "8507108e773f4bc4",
+  "offer-market-scan": "72108d49762da031",
+  "offer-product-study": "998ac682a6870a9e",
+  "orders-daily": "a2e306123da707ed",
+  "orders-status": "622b34734c14a092",
+  "page-review": "2e6209d88fd99830",
+  "paypal-store-sync": "18f168daeb1b665f",
+  "pnl": "90f82544e427f1ee",
+  "popup-builder": "e67c43dff99c3fd3",
+  "pricing": "d20fed4ba03aef87",
+  "product-angle": "52b3c4c364820d10",
+  "product-card": "007f50b7603028e7",
+  "product-import": "3593b0ee46502401",
+  "product-optimize": "4b76b39291dafca3",
+  "product-page": "cd31e0fa64e39315",
+  "product-page-builder": "e6a454e685ca2f6a",
+  "product-page-cro": "bb97177c26e9bffa",
+  "product-research-meta-to-google": "3f353fea9c62a21e",
+  "product-research-seasons": "6b49bec5fc10678f",
+  "recap": "0e419be6fb53c471",
+  "refund-status": "57af71ccfa299358",
+  "routine-anti-dispute": "34e519b6b48627fb",
+  "routine-email-marketing": "1cf4ecd99a2d88c5",
+  "sav-daily": "fd7edca31fddc07b",
+  "shared-drives-map": "9fa6d9b2da0a966e",
+  "solution-architect": "25756ba3f6efa8f7",
+  "sop-builder": "8497ab26cc7aae34",
+  "stock-out-variants": "2685df3c6a1d0224",
+  "store-build": "26036e349557af48",
+  "store-catalog": "d768083e895058b9",
+  "store-design-system": "e345b78747ded24e",
+  "store-foundations": "b096ae6b9747b766",
+  "store-grow": "b46d57f50b1206e3",
+  "store-product-clone": "7742204bd5fe347e",
+  "store-profile": "726a758081fd2818",
+  "store-qa": "fe5d79155528c556",
+  "store-translate": "b7c99613292b7b12",
+  "store-trust-pages": "71bba0bbfa586f9f",
+  "sync-cogs-shopify": "bb46fc066d6f859f",
+  "sync-product-card-product-page": "7aaf0795424b83a2",
+  "system-audit": "2ccd90df8d09e84b",
+  "task-estimate": "a4726befdff85a02",
+  "teamdrop-search": "347eeb82048b802f",
+  "upsell-builder": "35aca2f8d772472b"
+ }
+}
