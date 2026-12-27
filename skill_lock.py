@@ -3,6 +3,7 @@
 A chat (claude.ai / Claude Code) may WRITE only inside an open skill run. A run is opened with the code printed at the end of the
 skill's SKILL.md, so the skill was really opened. Reads are never blocked. Never blocked: our own programs (header
 x-wancom-client, Ozzy) and any client that is not Claude. Data: skill_lock.json (codes are stored hashed, this repo is public).
+Every store and inbox is locked by default, a store added tomorrow too (CEO 27/12/2026): no list to keep. Exception = « exempt ».
 Off switch without a deploy: env SKILL_LOCK=off (observe = nothing refused, everything counted).
 Any error in this file lets the call pass: the lock must never take a store down.
 """
@@ -105,7 +106,7 @@ def parts(query: str, variables=None) -> list:
 def check(ctx, scope: str, what: str, query: str = "", variables=None, run: str = "", owners=None, wanted=None) -> str:
     """'' = the write may go. scope = store handle or Reamaze brand · what = short text for the report · wanted = skills one of which must be open."""
     try:
-        if MODE == "off" or not DATA or scope not in DATA.get("scopes", []): return ""
+        if MODE == "off" or not DATA or scope in DATA.get("exempt", []): return ""   # every store is locked by default, a new one too (CEO 27/12/2026)
         c = client(ctx)
         chat = is_chat(c)
         log.info("skill_lock write scope=%s chat=%s client=%s ua=%s wancom=%s", scope, chat, c.get("name"), (c.get("ua") or "")[:60], c.get("wancom"))

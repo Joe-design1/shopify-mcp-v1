@@ -1,8 +1,5 @@
 {
- "scopes": [
-  "i3nui5-hu",
-  "ellisandhart-support"
- ],
+ "exempt": [],
  "owners": {
   "text": "copywriting",
   "page": "product-page-builder",
@@ -154,6 +151,7 @@
   "product-page-builder": "e6a454e685ca2f6a",
   "product-page-cro": "bb97177c26e9bffa",
   "product-research-meta-to-google": "3f353fea9c62a21e",
+  "product-research-niches": "03b9d68925ce18a6",
   "product-research-seasons": "6b49bec5fc10678f",
   "recap": "0e419be6fb53c471",
   "refund-status": "57af71ccfa299358",
