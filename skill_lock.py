@@ -1,13 +1,14 @@
 """Skill lock for CHATS (CEO 25/12/2026: « Claude bypass nos skills »). One file, copied as is in shopify-mcp-v1 and reamaze-mcp.
 
-A chat (claude.ai / Claude Code) may WRITE only inside an open skill run. A run is opened with the code printed at the end of the
-skill's SKILL.md, so the skill was really opened. Reads are never blocked. Never blocked: our own programs (header
-x-wancom-client, Ozzy) and any client that is not Claude. Data: skill_lock.json (codes are stored hashed, this repo is public).
+A chat (claude.ai / Claude Code) may WRITE only inside an open skill run. A run is opened with the TICKET that Ozzy's `skill_open` gives
+after the last page of the skill (CEO 27/12/2026: the old code printed in SKILL.md could be copied without reading). Ticket = signed by
+Ozzy (Ed25519, we only hold the public key), for one skill and one run, 2 h, used once here. Reads are never blocked. Never blocked: our own programs (header
+x-wancom-client, Ozzy) and any client that is not Claude. Data: skill_lock.json (public key + old codes hashed, no secret: this repo is public).
 Every store and inbox is locked by default, a store added tomorrow too (CEO 27/12/2026): no list to keep. Exception = « exempt ».
 Off switch without a deploy: env SKILL_LOCK=off (observe = nothing refused, everything counted).
 Any error in this file lets the call pass: the lock must never take a store down.
 """
-import hashlib, json, logging, os, re, time
+import base64, datetime, hashlib, json, logging, os, re, time
 
 log = logging.getLogger("skill_lock")
 try:
@@ -16,6 +17,7 @@ except Exception as e:  # noqa: BLE001
     log.error("skill_lock.json unreadable, lock off: %s", e); DATA = {}
 MODE = os.environ.get("SKILL_LOCK", "enforce").lower()
 TTL = 8 * 3600
+USED: dict = {}  # ticket nonce -> (run, skill, expiry)
 RUNS: dict = {}  # run name -> {skills: [...], writes: [...], refused: [...], at}
 
 
@@ -37,9 +39,33 @@ def is_chat(c: dict) -> bool:
     return bool(re.search(r"claude|anthropic", f"{c.get('name','')} {c.get('ua','')}", re.I))
 
 
-def _code(skill: str, code: str) -> bool:
-    want = DATA.get("codes", {}).get(skill)
-    return bool(want) and hashlib.sha256(f"{skill}:{(code or '').strip().lower()}".encode()).hexdigest()[:16] == want
+def _legacy() -> bool:
+    """The codes printed in the SKILL.md files, only until `legacy_until` (chats opened before the change)."""
+    try: return time.time() < datetime.datetime.fromisoformat(DATA["legacy_until"].replace("Z", "+00:00")).timestamp()
+    except Exception: return False  # noqa: BLE001
+
+
+def _code(run: str, skill: str, code: str) -> str:
+    """'' = good, else why not."""
+    code = (code or "").strip().strip("`")
+    if not code.startswith("v2."):
+        good = hashlib.sha256(f"{skill}:{code.lower()}".encode()).hexdigest()[:16] == DATA.get("codes", {}).get(skill)
+        if good and _legacy(): return ""
+        return "the codes written in the skill files no longer work, a ticket is needed" if good else "this is not a ticket of skill_open"
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    b = lambda x: base64.urlsafe_b64decode(x + "=" * (-len(x) % 4))  # noqa: E731
+    try:
+        _, exp, nonce, sig = code.split("."); at = int(exp)
+        Ed25519PublicKey.from_public_bytes(b(DATA["pub"])).verify(b(sig), f"v2|{skill}|{run}|{exp}|{nonce}".encode())
+    except (InvalidSignature, ValueError):
+        return "this ticket is not valid for this skill and this run (copied wrong, or given for another one)"
+    now = time.time()
+    if now > at: return "this ticket is too old (2 h)"
+    for k in [k for k, v in USED.items() if v[2] < now]: del USED[k]
+    if nonce in USED: return "" if any(s["skill"] == skill and s.get("ticket") == nonce for s in RUNS.get(run, {}).get("skills", [])) else "this ticket was already used"
+    USED[nonce] = (run, skill, at)
+    return ""
 
 
 def _run(name: str) -> dict:
@@ -50,10 +76,10 @@ def _run(name: str) -> dict:
     return r
 
 
-HOW = ("Open the skill with the Skill tool, read it to the end (its last line gives the lock code), then call skill_run_start "
-       "{run, skill, code} and put `# run: <run>` as the first line of each mutation. No skill_run_start in your tool list: put "
-       "`# run: <run> skill: <skill> code: <code>` there instead. An old copy of the skill has no code: git pull the brain and read "
-       "plugins/<skill>/skills/<skill>/SKILL.md. Never write around this lock with another tool.")
+HOW = ("Call the tool skill_open {skill, run} of the ozzy-job connector: it gives the skill text page by page (use it instead of the Skill "
+       "tool), read every page, the last one gives a one-time ticket. Then skill_run_start {run, skill, code: <ticket>} here, and put "
+       "`# run: <run>` as the first line of each mutation. No skill_run_start in your tool list: put `# run: <run> skill: <skill> code: <ticket>` "
+       "there instead. No skill_open in your tool list: call ozzy_job_status {id: \"skill_open <skill> <run>\"} of the same connector, same answer. Never write around this lock with another tool.")
 
 
 def start(run: str, skill: str, code: str, why: str = "") -> str:
@@ -64,12 +90,13 @@ def start(run: str, skill: str, code: str, why: str = "") -> str:
         _run(run)["skills"].append({"skill": "none", "at": time.time(), "why": why.strip()[:200]})
         return f"⚠️ Run « {run} » open WITHOUT a skill. Texts, page, prices, images and going live stay refused. It will be shown as « hors skill » in the report."
     if skill not in DATA.get("codes", {}): return f"⛔ « {skill} » is not one of our skills. " + HOW
-    if not _code(skill, code): return f"⛔ Wrong lock code for « {skill} »: the skill was not read to its end. " + HOW
-    r = _run(run); r["skills"].append({"skill": skill, "at": time.time()})
+    bad = _code(run, skill, code)
+    if bad: return f"⛔ « {skill} » not opened: {bad}. " + HOW
+    r = _run(run); r["skills"].append({"skill": skill, "at": time.time(), "ticket": code.strip().strip("`").split(".")[2] if "." in code else ""})
     needs = DATA.get("needs", {}).get(skill, [])
     done = {s["skill"] for s in r["skills"]}
     todo = [s for s in needs if s not in done]
-    return f"✅ Run « {run} » · skill « {skill} » open. " + (f"This skill must also run, each with its own code: {', '.join(todo)}." if todo else "")
+    return f"✅ Run « {run} » · skill « {skill} » open. " + (f"This skill must also run, each with its own ticket: {', '.join(todo)}." if todo else "")
 
 
 def report(run: str) -> str:
@@ -80,7 +107,7 @@ def report(run: str) -> str:
     ok = not missing and "none" not in done
     return json.dumps({"verdict": "✅ every needed skill was opened" if ok else "⛔ incomplete", "missing_skills": missing, "skills": done,
                        "out_of_skill": [s["why"] for s in r["skills"] if s["skill"] == "none"], "writes": r["writes"], "refused": r["refused"],
-                       "note": "Proves that each skill was opened before the writes, not that the result is good."}, ensure_ascii=False, indent=1)
+                       "note": "Proves that the whole text of each skill was given to the chat before the writes, not that the result is good."}, ensure_ascii=False, indent=1)
 
 
 def strip(q: str) -> str:
@@ -111,11 +138,11 @@ def check(ctx, scope: str, what: str, query: str = "", variables=None, run: str 
         chat = is_chat(c)
         log.info("skill_lock write scope=%s chat=%s client=%s ua=%s wancom=%s", scope, chat, c.get("name"), (c.get("ua") or "")[:60], c.get("wancom"))
         if not chat: return ""
-        m = re.search(r"#\s*run:\s*([^\s#]+)(?:.*?\bskill:\s*([\w:-]+))?(?:.*?\bcode:\s*(\w+))?", (query or "").split("\n")[0], re.I)
+        m = re.search(r"#\s*run:\s*([^\s#]+)(?:.*?\bskill:\s*([\w:-]+))?(?:.*?\bcode:\s*`?([\w.-]+))?", (query or "").split("\n")[0], re.I)
         if m: run = m[1]
         run = (run or "").strip().lower()
         opened = ""
-        if m and m[2] and not any(s["skill"] == m[2].split(":")[-1] for s in RUNS.get(run, {}).get("skills", [])[-1:]):
+        if m and m[2] and not any(s["skill"] == m[2].split(":")[-1] for s in RUNS.get(run, {}).get("skills", [])):
             opened = start(run, m[2], m[3] or "")
             if opened.startswith("⛔"): return _no(run, what, opened)
         r = RUNS.get(run)

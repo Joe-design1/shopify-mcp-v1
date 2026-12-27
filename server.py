@@ -1018,7 +1018,7 @@ async def shopify_granted_scopes(params: EmptyInput) -> str:
 @mcp.tool(name="skill_run_start", annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
 async def skill_run_start(run: str, skill: str, code: str = "", why: str = "") -> str:
     """Open a skill run before any write on the store. run = the product handle or subject, one word, the same for the whole task.
-    skill = the brain skill you just loaded; code = the lock code on the last line of its SKILL.md. Call it again for each skill of the
+    skill = the brain skill you just read with skill_open (ozzy-job connector); code = the one-time ticket on its last page. Call it again for each skill of the
     chain. Then the first line of every mutation is `# run: <run>`. skill = "none" + why (the CEO's words) only when no skill covers the change."""
     return skill_lock.start(run, skill, code, why)
 

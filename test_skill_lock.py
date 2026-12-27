@@ -1,10 +1,13 @@
 """python3 test_skill_lock.py : the real server, a fake Shopify, a chat client and an Ozzy client."""
-import asyncio, os, subprocess, sys, time
+import asyncio, base64, os, subprocess, sys, time
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from mcp import ClientSession, types
 from mcp.client.streamable_http import streamablehttp_client
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODES = dict(a.split("=") for a in sys.argv[1:])  # skill=code …
-FAKE = "import server,skill_lock\nasync def f(m,p,params=None,body=None,_retried=False): return {'data':'WRITTEN'}\nserver._request=f\nserver.mcp.run(transport='streamable-http')"
+K = Ed25519PrivateKey.generate(); E = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")  # a test key, never the real one
+def ticket(skill, run):
+    x, n = int(time.time()) + 600, os.urandom(6).hex(); return f"v2.{x}.{n}.{E(K.sign(f'v2|{skill}|{run}|{x}|{n}'.encode()))}"
+FAKE = f"import server,skill_lock\nskill_lock.DATA['pub']='{E(K.public_key().public_bytes_raw())}'\n" + "async def f(m,p,params=None,body=None,_retried=False): return {'data':'WRITTEN'}\nserver._request=f\nserver.mcp.run(transport='streamable-http')"
 async def ask(port, name, headers, calls):
     async with streamablehttp_client(f"http://127.0.0.1:{port}/mcp", headers=headers) as (r, w, _):
         async with ClientSession(r, w, client_info=types.Implementation(name=name, version="1")) as s:
@@ -21,16 +24,16 @@ def ok(name, cond, got=""):
 async def main():
     a, b = serve("i3nui5-hu", 8911), serve("other-store", 8912)
     try:
-        st = lambda k, run="belt", c=None: ("skill_run_start", {"run": run, "skill": k, "code": CODES[k] if c is None else c})
+        st = lambda k, run="belt", c=None: ("skill_run_start", {"run": run, "skill": k, "code": ticket(k, run) if c is None else c})
         o = await ask(8911, "claude-ai", {}, [G("{ shop { name } }"), G(PRICE, p=[{"price": "1"}]), st("offer", c="deadbeef"), st("offer"),
             G("# run: belt\n" + PRICE, p=[{"price": "1"}]), st("pricing"), G("# run: belt\n" + PRICE, p=[{"price": "1"}]),
             G("# run: belt\nmutation{ productUpdate(product:{id:\"1\", title:\"x\"}){ product{id} } }"), ("shopify_delete_product", {"params": {"product_id": 1}}),
-            G(f"# run: rug skill: copywriting code: {CODES['copywriting']}\nmutation{{ productUpdate(product:{{id:\"1\", title:\"x\"}}){{ product{{id}} }} }}"),
+            G(f"# run: rug skill: copywriting code: {ticket('copywriting', 'rug')}\nmutation{{ productUpdate(product:{{id:\"1\", title:\"x\"}}){{ product{{id}} }} }}"),
             ("skill_run_start", {"run": "tag", "skill": "none", "why": "ok"}), ("skill_run_start", {"run": "tag", "skill": "none", "why": "CEO: enlève juste ce tag du produit"}),
             G("# run: tag\nmutation{ tagsRemove(id:\"1\",tags:[\"a\"]){ userErrors{message} } }"), G("# run: tag\n" + PRICE, p=[{"price": "1"}]), ("skill_run_report", {"run": "belt"})])
         W = lambda i: "WRITTEN" in o[i]
-        ok("read is free", W(0)); ok("write outside a run refused", "outside any skill run" in o[1], o[1]); ok("wrong code refused", "Wrong lock code" in o[2], o[2])
-        ok("right code opens and names the missing skills", "✅" in o[3] and "offer-judge" in o[3], o[3]); ok("price needs pricing", "« pricing »" in o[4], o[4])
+        ok("read is free", W(0)); ok("write outside a run refused", "outside any skill run" in o[1], o[1]); ok("wrong code refused", "not a ticket" in o[2], o[2])
+        ok("right ticket opens and names the missing skills", "✅" in o[3] and "offer-judge" in o[3], o[3]); ok("price needs pricing", "« pricing »" in o[4], o[4])
         ok("price goes once pricing is open", W(6), o[6]); ok("text still needs copywriting", "« copywriting »" in o[7], o[7]); ok("REST write refused", "⛔" in o[8], o[8])
         ok("a chat with an old tool list opens the run in the comment", W(9), o[9]); ok("none needs the CEO words", "⛔" in o[10]); ok("tag without skill allowed, shown", W(12), o[12]); ok("price without skill refused", "⛔" in o[13], o[13])
         ok("report says incomplete", "⛔ incomplete" in o[14] and "offer-judge" in o[14], o[14])
